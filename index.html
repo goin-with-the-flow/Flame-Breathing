@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#E53935" />
+  <title>Rengoku Focus — Flame Breathing Study PWA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,500,1,0" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'], display: ['Cinzel', 'serif'] },
+          colors: {
+            flame: {
+              dark: '#140B09',
+              card: '#211310',
+              primary: '#E53935',
+              secondary: '#FF8F00',
+              gold: '#FFD54F'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    @keyframes ambientFire {
+      0%, 100% {
+        background-position: 50% 100%, 20% 90%, 80% 95%;
+        opacity: 0.88;
+      }
+      50% {
+        background-position: 48% 92%, 25% 84%, 75% 88%;
+        opacity: 1;
+      }
+    }
+    .fire-backdrop {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background-image:
+        radial-gradient(ellipse 85% 55% at 50% 105%, rgba(229, 57, 53, 0.34) 0%, rgba(255, 111, 0, 0.16) 42%, transparent 75%),
+        radial-gradient(circle at 20% 95%, rgba(255, 160, 0, 0.22) 0%, transparent 52%),
+        radial-gradient(circle at 80% 95%, rgba(216, 67, 21, 0.24) 0%, transparent 55%);
+      background-size: 120% 120%;
+      animation: ambientFire 7s ease-in-out infinite;
+    }
+    @keyframes floatEmber {
+      0% { transform: translateY(0) translateX(0) scale(1); opacity: 0; }
+      15% { opacity: 0.9; }
+      100% { transform: translateY(-42vh) translateX(18px) scale(0.2); opacity: 0; }
+    }
+    .ember {
+      position: fixed;
+      bottom: -6px;
+      width: 6px;
+      height: 6px;
+      border-radius: 9999px;
+      background: radial-gradient(circle, #FFF59D 0%, #FF8F00 55%, #E53935 100%);
+      box-shadow: 0 0 8px #FF6D00;
+      pointer-events: none;
+      z-index: 1;
+      animation: floatEmber 6s ease-out infinite;
+    }
+    .m3-surface {
+      background: linear-gradient(180deg, rgba(38, 21, 17, 0.92) 0%, rgba(27, 15, 12, 0.95) 100%);
+      backdrop-filter: blur(12px);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.45), 0 8px 24px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255, 213, 79, 0.08);
+    }
+  </style>
+</head>
+<body class="bg-flame-dark text-amber-50 min-h-screen flex flex-col selection:bg-flame-primary selection:text-white overflow-x-hidden">
+  <div class="fire-backdrop" aria-hidden="true"></div>
+  <div id="embers-layer" aria-hidden="true"></div>
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden px-5 py-3 rounded-2xl bg-[#321B16] border border-flame-gold/40 text-xs font-semibold text-amber-50 shadow-2xl"></div>
+
+  <!-- Material 3 Dialog Modal (Replaces native prompt) -->
+  <div id="m3-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="m3-surface w-full max-w-sm rounded-[28px] p-6 border border-amber-500/30 space-y-4">
+      <h3 id="m3-modal-title" class="font-display font-bold text-lg text-flame-gold">Update Setting</h3>
+      <p id="m3-modal-desc" class="text-xs text-amber-200/80">Enter value below:</p>
+      <input id="m3-modal-input" type="text" class="w-full rounded-2xl bg-flame-dark border border-amber-500/35 px-4 py-3 text-sm text-white focus:outline-none focus:border-flame-gold" />
+      <div class="flex justify-end gap-2 pt-1">
+        <button onclick="closeM3Modal()" class="px-4 py-2 rounded-full text-xs font-semibold text-amber-200/80 hover:bg-white/5">Cancel</button>
+        <button onclick="submitM3Modal()" class="px-5 py-2 rounded-full bg-flame-primary text-white text-xs font-bold shadow">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Material 3 Top App Bar -->
+  <header class="sticky top-0 z-30 bg-[#180C0A]/90 backdrop-blur-md border-b border-amber-500/20 px-4 py-3">
+    <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-flame-primary to-flame-secondary p-0.5 shadow-lg shadow-red-900/40 shrink-0">
+          <svg class="w-full h-full rounded-[14px] bg-flame-dark p-1" viewBox="0 0 64 64" fill="none">
+            <path d="M32 6C25 17 12 22 17 35C10 33 8 44 19 50C17 56 28 58 32 58C36 58 47 56 45 50C56 44 54 33 47 35C52 22 39 17 32 6Z" fill="#E53935"/>
+            <path d="M32 15C27 24 20 27 23 37C19 36 18 43 26 47C28 51 36 51 38 47C46 43 45 36 41 37C44 27 37 24 32 15Z" fill="#FF9100"/>
+            <rect x="28" y="25" width="8" height="14" rx="2" fill="#140B09" stroke="#FFD54F" stroke-width="2"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-display font-black text-base sm:text-lg text-flame-gold tracking-wide leading-tight">RENGOKU FOCUS</h1>
+          <p class="text-[11px] text-amber-200/75">Material Flame Breathing PWA</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="pwa-install-btn" onclick="installPWA()" class="hidden px-3.5 py-2 rounded-full bg-amber-500/15 border border-flame-gold/40 text-xs font-semibold text-flame-gold hover:bg-amber-500/25">
+          Install App
+        </button>
+        <button onclick="changeSlayerName()" class="px-3.5 py-2 rounded-full bg-[#2B1713] border border-amber-500/30 text-xs font-semibold text-flame-gold hover:border-flame-gold flex items-center gap-1">
+          <span class="material-symbols-outlined text-sm">person</span>
+          <span id="slayer-label">Young Urvi</span>
+        </button>
+        <button onclick="toggleView('sanctuary')" id="nav-sanctuary-btn" class="px-4 py-2 rounded-full bg-flame-primary text-white text-xs font-bold shadow-lg shadow-red-950/50 hover:bg-red-500 flex items-center gap-1">
+          <span class="material-symbols-outlined text-sm">local_fire_department</span>
+          <span>Heart Ablaze</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-5 space-y-5 relative z-10">
+    <!-- Corps Rank & Hard Progression Card -->
+    <section class="m3-surface rounded-[28px] p-4 sm:p-5 border border-amber-500/25">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+        <div class="flex items-center gap-2.5">
+          <span class="px-3.5 py-1 rounded-full bg-gradient-to-r from-flame-primary to-flame-secondary text-white text-xs font-bold shadow" id="rank-pill">Mizunoto</span>
+          <span class="text-xs text-amber-200/80" id="stats-mini">0m • 0 tasks • 0 voices</span>
+        </div>
+        <span class="text-xs font-semibold text-flame-gold" id="rank-next-label">0 / 1,000 Pts to Mizunoe</span>
+      </div>
+      <div class="w-full h-3 rounded-full bg-flame-dark overflow-hidden border border-amber-500/25 p-0.5">
+        <div id="rank-bar" class="h-full rounded-full bg-gradient-to-r from-flame-primary via-flame-secondary to-flame-gold transition-all duration-500" style="width:0%"></div>
+      </div>
+    </section>
+
+    <!-- Continuous Rengoku Motivation Banner -->
+    <section class="m3-surface rounded-[28px] p-4 sm:p-5 border border-flame-secondary/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <div class="space-y-1">
+        <div class="text-[11px] uppercase tracking-wider font-bold text-flame-secondary flex items-center gap-1">
+          <span class="material-symbols-outlined text-sm">whatshot</span>
+          <span>Kyojuro Rengoku • Flame Hashira</span>
+        </div>
+        <p id="rengoku-line" class="text-sm sm:text-base font-medium text-amber-50 leading-relaxed">
+          "If you are feeling disheartened and that you are somehow not enough, set your heart ablaze, dry your eyes, and look ahead."
+        </p>
+      </div>
+      <div class="flex gap-2 shrink-0">
+        <button onclick="nextRengokuLine()" class="px-4 py-2.5 rounded-full bg-flame-primary hover:bg-red-500 text-white text-xs font-bold shadow">
+          Hear Rengoku
+        </button>
+        <button onclick="toggleView('dojo')" class="px-4 py-2.5 rounded-full bg-flame-secondary text-black text-xs font-bold shadow">
+          Dojo
+        </button>
+      </div>
+    </section>
+
+    <!-- DOJO VIEW: TIMER + TODAY'S TASKS + WEEKLY TIMETABLE -->
+    <div id="view-dojo" class="space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Pomodoro Timer -->
+        <section class="lg:col-span-6 m3-surface rounded-[28px] p-5 sm:p-6 border border-amber-500/25 flex flex-col items-center">
+          <div class="flex items-center justify-between w-full mb-3 text-[11px] text-amber-200/75">
+            <span id="active-block-label" class="font-semibold text-flame-gold truncate">Block: Flame Training</span>
+            <span id="streak-badge" class="px-2.5 py-0.5 rounded-full bg-flame-dark border border-amber-500/25 font-mono text-flame-secondary shrink-0">Streak: 1d</span>
+          </div>
+
+          <div class="w-full grid grid-cols-3 gap-1.5 bg-flame-dark p-1.5 rounded-full border border-amber-500/25 mb-3">
+            <button onclick="setMode('focus')" id="mode-focus" class="py-2 rounded-full text-xs font-bold bg-flame-primary text-white shadow">Focus</button>
+            <button onclick="setMode('short')" id="mode-short" class="py-2 rounded-full text-xs font-semibold text-amber-200/75">Short Break</button>
+            <button onclick="setMode('long')" id="mode-long" class="py-2 rounded-full text-xs font-semibold text-amber-200/75">Deep Break</button>
+          </div>
+
+          <!-- 25m / 1 Hr / 2 Hrs Presets + Custom -->
+          <div id="preset-row" class="flex flex-wrap justify-center gap-1.5 mb-3">
+            <button onclick="setDuration('focus', 25)" class="px-3.5 py-1.5 rounded-full bg-flame-dark border border-amber-500/30 text-xs font-semibold hover:border-flame-gold">25m</button>
+            <button onclick="setDuration('focus', 60)" class="px-3.5 py-1.5 rounded-full bg-flame-dark border border-amber-500/30 text-xs font-semibold hover:border-flame-gold">1 Hr</button>
+            <button onclick="setDuration('focus', 120)" class="px-3.5 py-1.5 rounded-full bg-flame-dark border border-amber-500/30 text-xs font-semibold hover:border-flame-gold">2 Hrs</button>
+            <button onclick="setCustomDuration()" class="px-3.5 py-1.5 rounded-full bg-flame-dark border border-flame-gold/40 text-xs font-semibold text-flame-gold hover:bg-flame-gold/10">Custom</button>
+          </div>
+
+          <div class="relative w-52 h-52 sm:w-56 sm:h-56 flex items-center justify-center my-1">
+            <svg class="w-full h-full -rotate-90" viewBox="0 0 200 200">
+              <circle cx="100" cy="100" r="88" stroke="#140B09" stroke-width="10" fill="none"/>
+              <circle id="timer-ring" cx="100" cy="100" r="88" stroke="#FF8F00" stroke-width="10" stroke-linecap="round" fill="none" stroke-dasharray="552.92" stroke-dashoffset="0"/>
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+              <span id="timer-display" class="font-display font-black text-3xl sm:text-4xl text-white">25:00</span>
+              <span id="timer-sub" class="text-[11px] uppercase tracking-widest text-flame-secondary mt-1">First Form: Unknowing Fire</span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-3 mt-3">
+            <button onclick="toggleTimer()" id="start-btn" class="px-7 py-3 rounded-full bg-gradient-to-r from-flame-primary to-flame-secondary text-white text-sm font-bold shadow-lg shadow-red-950/50">
+              Start Focus
+            </button>
+            <button onclick="resetTimer()" class="p-3 rounded-full bg-flame-dark border border-amber-500/30 text-amber-200 hover:text-white" title="Reset">
+              <span class="material-symbols-outlined text-lg block">refresh</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Today's Work Tasks + Confidence Voice Pledge -->
+        <section class="lg:col-span-6 space-y-4">
+          <div class="m3-surface rounded-[28px] p-5 sm:p-6 border border-amber-500/25">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="font-display font-bold text-lg text-flame-gold flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-flame-primary">checklist</span>
+                <span>Today's Work Tasks</span>
+              </h2>
+              <span class="text-[11px] text-amber-200/70">+15 Pts / task</span>
+            </div>
+
+            <form onsubmit="addTask(event)" class="flex gap-2 mb-4">
+              <input id="task-input" type="text" required placeholder="Kathak, Basketball, Academics, Speak up..." class="flex-1 min-w-0 rounded-2xl bg-flame-dark border border-amber-500/25 px-3.5 py-2.5 text-sm text-white placeholder:text-amber-200/40 focus:outline-none focus:border-flame-primary" />
+              <button type="submit" class="px-5 py-2.5 rounded-2xl bg-flame-primary text-white text-xs font-bold shrink-0 shadow">Add</button>
+            </form>
+
+            <div id="task-list" class="space-y-2 max-h-60 overflow-y-auto pr-1"></div>
+          </div>
+
+          <!-- Bold Voice & Confidence Counter -->
+          <div class="m3-surface rounded-[28px] p-4 sm:p-5 border border-flame-gold/30 flex items-center justify-between gap-3">
+            <div>
+              <div class="text-xs font-bold text-flame-gold flex items-center gap-1">
+                <span class="material-symbols-outlined text-sm">record_voice_over</span>
+                <span>Bold Voice &amp; Confidence Rep</span>
+              </div>
+              <p class="text-[11px] text-amber-200/80 mt-0.5">Tap every time you speak up clearly in class, Kathak, or Basketball (+20 Pts)</p>
+            </div>
+            <button onclick="logConfidenceRep()" class="px-4 py-2.5 rounded-2xl bg-flame-gold text-black text-xs font-black shrink-0 hover:bg-amber-300 shadow">
+              I Spoke Up! (<span id="voice-count">0</span>)
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <!-- Weekly & Daily Timetable -->
+      <section class="m3-surface rounded-[28px] p-5 sm:p-6 border border-amber-500/25">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="font-display font-bold text-lg text-flame-gold flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-flame-secondary">calendar_month</span>
+            <span>Study &amp; Training Timetable</span>
+          </h2>
+          <div id="day-pills" class="flex flex-wrap gap-1"></div>
+        </div>
+
+        <form onsubmit="addSlot(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-2 mb-4">
+          <input id="slot-time" type="text" required placeholder="06:00 PM" class="sm:col-span-3 rounded-2xl bg-flame-dark border border-amber-500/25 px-3.5 py-2.5 text-sm text-white placeholder:text-amber-200/40 focus:outline-none focus:border-flame-primary" />
+          <input id="slot-title" type="text" required placeholder="Kathak / Basketball / Academics..." class="sm:col-span-5 rounded-2xl bg-flame-dark border border-amber-500/25 px-3.5 py-2.5 text-sm text-white placeholder:text-amber-200/40 focus:outline-none focus:border-flame-primary" />
+          <input id="slot-mins" type="number" min="5" max="240" value="60" required class="sm:col-span-2 rounded-2xl bg-flame-dark border border-amber-500/25 px-3.5 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-flame-primary" />
+          <button type="submit" class="sm:col-span-2 px-4 py-2.5 rounded-2xl bg-flame-secondary text-black text-xs font-bold shadow">Add Slot</button>
+        </form>
+
+        <div id="slot-list" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
+      </section>
+    </div>
+
+    <!-- SANCTUARY VIEW: SPEECHES + OFFLINE VIDEO -->
+    <div id="view-sanctuary" class="hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <section class="lg:col-span-6 m3-surface rounded-[28px] p-5 sm:p-6 border border-flame-primary/40 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="font-display font-black text-lg text-flame-gold">SET YOUR HEART ABLAZE</h2>
+            <button onclick="toggleView('dojo')" class="px-3.5 py-1.5 rounded-full bg-white/10 text-xs font-semibold text-amber-200 hover:bg-white/15">Back to Timer</button>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-flame-dark/90 border-l-4 border-flame-primary space-y-2">
+            <div class="text-xs font-bold text-flame-secondary uppercase">Rengoku's Final Words</div>
+            <p class="text-sm leading-relaxed text-amber-50">
+              "If you are feeling disheartened and that you are somehow not enough, set your heart ablaze, dry your eyes, and look ahead."
+            </p>
+            <p class="text-xs text-amber-200/80">
+              <strong class="text-flame-gold" id="speech-name-1">Young Urvi</strong>! Whether you are perfecting your Kathak footwork, sprinting on the basketball court, or mastering your academics—never lower your head and never hold back your voice. Speak clearly, stand tall, and own every room you enter!
+            </p>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-flame-dark/90 border-l-4 border-flame-gold space-y-2">
+            <div class="text-xs font-bold text-flame-gold uppercase">Ruka Rengoku's Teaching</div>
+            <p class="text-sm leading-relaxed text-amber-50">
+              "Do you know why you were born more stronger than others? It is to protect the people who are weaker than you."
+            </p>
+            <p class="text-xs text-amber-200/80">
+              Your strength in discipline, art, sport, and courage is a gift, <strong class="text-flame-gold" id="speech-name-2">Young Urvi</strong>. Let your confidence shine when you speak!
+            </p>
+          </div>
+        </section>
+
+        <!-- Offline Downloaded Video Vault -->
+        <section class="lg:col-span-6 m3-surface rounded-[28px] p-5 sm:p-6 border border-amber-500/25 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="font-display font-bold text-lg text-flame-gold">Motivation Video Vault</h2>
+            <label class="px-4 py-2 rounded-full bg-flame-secondary text-black text-xs font-bold cursor-pointer shadow">
+              Upload Video
+              <input type="file" accept="video/*" class="hidden" onchange="saveVideoFile(event)" />
+            </label>
+          </div>
+          <p class="text-xs text-amber-200/75">
+            Upload your downloaded YouTube motivation video once—it stays saved offline in your browser to replay anytime.
+          </p>
+          <div class="rounded-2xl overflow-hidden bg-black aspect-video border border-amber-500/25 flex items-center justify-center">
+            <video id="motivation-video" controls loop playsinline class="w-full h-full hidden"></video>
+            <p id="video-empty" class="text-xs text-amber-200/60 px-4 text-center">No video uploaded yet. Tap "Upload Video" above to save your clip offline.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const TODAY_DAY = DAYS[new Date().getDay()];
+
+    // Steep, demanding Corps rank progression (requires sustained focus & discipline)
+    const RANKS = [
+      { name: 'Mizunoto', pts: 0 },
+      { name: 'Mizunoe', pts: 1000 },
+      { name: 'Kanoto', pts: 2800 },
+      { name: 'Kanoe', pts: 5500 },
+      { name: 'Tsuchinoto', pts: 9500 },
+      { name: 'Tsuchinoe', pts: 15000 },
+      { name: 'Hinoto', pts: 22500 },
+      { name: 'Hinoe', pts: 32000 },
+      { name: 'Kinoto', pts: 45000 },
+      { name: 'Kinoe', pts: 62000 },
+      { name: 'Flame Hashira', pts: 85000 }
+    ];
+
+    const DEFAULT_SLOTS = [
+      { id: 101, day: TODAY_DAY, time: '07:00 AM', title: 'Academics Deep Focus', mins: 60 },
+      { id: 102, day: TODAY_DAY, time: '04:30 PM', title: 'Basketball Agility & Shooting', mins: 60 },
+      { id: 103, day: TODAY_DAY, time: '06:30 PM', title: 'Kathak Footwork & Expression', mins: 60 }
+    ];
+
+    const app = {
+      name: localStorage.getItem('rf_name') || 'Urvi',
+      mode: 'focus',
+      durations: JSON.parse(localStorage.getItem('rf_dur')) || { focus: 25, short: 5, long: 15 },
+      remaining: 25 * 60,
+      running: false,
+      timerId: null,
+      mins: Number(localStorage.getItem('rf_mins') || 0),
+      doneTasks: Number(localStorage.getItem('rf_done') || 0),
+      voices: Number(localStorage.getItem('rf_voices') || 0),
+      streak: Number(localStorage.getItem('rf_streak') || 1),
+      selectedDay: TODAY_DAY,
+      activeBlock: 'Flame Training',
+      tasks: JSON.parse(localStorage.getItem('rf_tasks')) || [
+        { id: 1, title: 'Kathak Practice', done: false },
+        { id: 2, title: 'Basketball Drills', done: false },
+        { id: 3, title: 'Academics Study', done: false },
+        { id: 4, title: 'Speak Up With Confidence', done: false }
+      ],
+      slots: JSON.parse(localStorage.getItem('rf_slots')) || DEFAULT_SLOTS,
+      lineIdx: 0
+    };
+
+    function spawnEmbers() {
+      const layer = document.getElementById('embers-layer');
+      for (let i = 0; i < 24; i++) {
+        const dot = document.createElement('span');
+        dot.className = 'ember';
+        dot.style.left = `${(i * 4.1 + 2) % 98}%`;
+        dot.style.animationDelay = `${(i * 0.28) % 6}s`;
+        dot.style.animationDuration = `${4.5 + (i % 4)}s`;
+        layer.appendChild(dot);
+      }
+    }
+
+    function playChime() {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        const ctx = new Ctx();
+        [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.08, ctx.currentTime + i * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.14 + 0.45);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + i * 0.14);
+          osc.stop(ctx.currentTime + i * 0.14 + 0.45);
+        });
+      } catch (_) {}
+    }
+
+    function young() {
+      return `Young ${app.name}`;
+    }
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    function syncNames() {
+      document.getElementById('slayer-label').textContent = young();
+      const s1 = document.getElementById('speech-name-1');
+      const s2 = document.getElementById('speech-name-2');
+      if (s1) s1.textContent = young();
+      if (s2) s2.textContent = young();
+    }
+
+    function nextRengokuLine() {
+      const lines = [
+        `"If you are feeling disheartened and that you are somehow not enough, set your heart ablaze, dry your eyes, and look ahead."`,
+        `"Stand tall, ${young()}! Speak with a clear, fearless voice—never doubt your strength in Academics, Kathak, or Basketball!"`,
+        `"Do you know why you were born more stronger than others? It is to protect the people who are weaker than you."`,
+        `"Every minute of focus and every time you speak up boldly brings you closer to Hashira mastery, ${young()}!"`,
+        `"Don't ever let hesitation silence your spirit, ${young()}! Take a deep breath and set your heart ablaze!"`
+      ];
+      app.lineIdx = (app.lineIdx + 1) % lines.length;
+      document.getElementById('rengoku-line').textContent = lines[app.lineIdx];
+    }
+
+    let modalHandler = null;
+    function openM3Modal(title, desc, defaultVal, onConfirm) {
+      document.getElementById('m3-modal-title').textContent = title;
+      document.getElementById('m3-modal-desc').textContent = desc;
+      const input = document.getElementById('m3-modal-input');
+      input.value = defaultVal;
+      modalHandler = onConfirm;
+      const modal = document.getElementById('m3-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => input.focus(), 30);
+    }
+
+    function closeM3Modal() {
+      const modal = document.getElementById('m3-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      modalHandler = null;
+    }
+
+    function submitM3Modal() {
+      const val = document.getElementById('m3-modal-input').value;
+      if (modalHandler) modalHandler(val);
+      closeM3Modal();
+    }
+
+    function changeSlayerName() {
+      openM3Modal('Slayer Identity', 'Enter the name Rengoku should address you by:', app.name, (next) => {
+        if (next && next.trim()) {
+          app.name = next.trim();
+          localStorage.setItem('rf_name', app.name);
+          syncNames();
+          toast(`Welcome, ${young()}! Set your heart ablaze!`);
+        }
+      });
+    }
+
+    function toggleView(view) {
+      document.getElementById('view-dojo').classList.toggle('hidden', view !== 'dojo');
+      document.getElementById('view-sanctuary').classList.toggle('hidden', view !== 'sanctuary');
+    }
+
+    function updateRankUI() {
+      const pts = app.mins + app.doneTasks * 15 + app.voices * 20;
+      let idx = 0;
+      RANKS.forEach((r, i) => { if (pts >= r.pts) idx = i; });
+      const cur = RANKS[idx];
+      const nxt = RANKS[idx + 1];
+      document.getElementById('rank-pill').textContent = cur.name;
+      document.getElementById('stats-mini').textContent = `${app.mins}m • ${app.doneTasks} tasks • ${app.voices} voices`;
+      document.getElementById('streak-badge').textContent = `Streak: ${app.streak}d`;
+      document.getElementById('active-block-label').textContent = `Block: ${app.activeBlock}`;
+      document.getElementById('voice-count').textContent = String(app.voices);
+      if (nxt) {
+        const pct = Math.min(100, Math.round(((pts - cur.pts) / (nxt.pts - cur.pts)) * 100));
+        document.getElementById('rank-bar').style.width = `${pct}%`;
+        document.getElementById('rank-next-label').textContent = `${pts.toLocaleString()} / ${nxt.pts.toLocaleString()} Pts to ${nxt.name}`;
+      } else {
+        document.getElementById('rank-bar').style.width = '100%';
+        document.getElementById('rank-next-label').textContent = `${pts.toLocaleString()} Pts • Flame Hashira Mastered!`;
+      }
+    }
+
+    function formatClock(sec) {
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      const pad = n => String(n).padStart(2, '0');
+      return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+    }
+
+    function renderClock() {
+      const total = app.durations[app.mode] * 60;
+      document.getElementById('timer-display').textContent = formatClock(app.remaining);
+      const offset = 552.92 * (1 - app.remaining / Math.max(1, total));
+      document.getElementById('timer-ring').style.strokeDashoffset = String(offset);
+    }
+
+    function pauseClock() {
+      app.running = false;
+      clearInterval(app.timerId);
+      app.timerId = null;
+      document.getElementById('start-btn').textContent = 'Start Focus';
+    }
+
+    function toggleTimer() {
+      if (app.running) {
+        pauseClock();
+        return;
+      }
+      app.running = true;
+      document.getElementById('start-btn').textContent = 'Pause';
+      app.timerId = setInterval(() => {
+        if (app.remaining > 0) {
+          app.remaining -= 1;
+          renderClock();
+        } else {
+          pauseClock();
+          playChime();
+          if (app.mode === 'focus') {
+            app.mins += app.durations.focus;
+            localStorage.setItem('rf_mins', String(app.mins));
+            updateRankUI();
+            nextRengokuLine();
+            toast(`Splendid focus, ${young()}! +${app.durations.focus} Pts earned!`);
+          } else {
+            toast(`Break complete, ${young()}! Ready to ignite again!`);
+          }
+          app.remaining = app.durations[app.mode] * 60;
+          renderClock();
+        }
+      }, 1000);
+    }
+
+    function resetTimer() {
+      pauseClock();
+      app.remaining = app.durations[app.mode] * 60;
+      renderClock();
+    }
+
+    function setMode(mode) {
+      pauseClock();
+      app.mode = mode;
+      app.remaining = app.durations[mode] * 60;
+      ['focus', 'short', 'long'].forEach(m => {
+        const btn = document.getElementById(`mode-${m}`);
+        btn.className = m === mode
+          ? 'py-2 rounded-full text-xs font-bold bg-flame-primary text-white shadow'
+          : 'py-2 rounded-full text-xs font-semibold text-amber-200/75';
+      });
+      const presets = document.getElementById('preset-row');
+      if (mode === 'focus') {
+        presets.innerHTML = `
+          <button onclick="setDuration('focus', 25)" class="px-3.5 py-1.5 rounded-full bg-flame-dark border border-amber-500/30 text-xs font-semibold hover:border-flame-gold">25m</button>
+          <button onclick="setDuration('focus', 60)" class="px-3.5 py-1.5 rounded-full bg-flame-dark border border-amber-500/30 text-xs font-semibold hover:border-flame-gold">1 Hr</button>
+          <button onclick="setDuration('focus', 120)" class="px-3.5 py-1.5 rounded-full bg-flame-dark border border-amber-500/30 text-xs font-semibold hover:border-flame-gold">2 Hrs</button>
+          <button onclick="setCustomDuration()" class="px-3.5 py-1.5 rounded-full bg-flame-dark border border-flame-gold/40 text-xs font-semibold text-flame-gold hover:bg-flame-gold/10">Custom</button>`;
+        document.getElementById('timer-sub').textContent = 'First Form: Unknowing Fire';
+      } else if (mode === 'short') {
+        presets.innerHTML = `
+          <button onclick="setDuration('short', 5)" class="px-3.5 py-1.5 rounded-full bg-flame-dark border border-amber-500/30 text-xs font-semibold">5m Break</button>
+          <button onclick="setDuration('short', 10)" class="px-3.5 py-1.5 rounded-full bg-flame-dark border border-amber-500/30 text-xs font-semibold">10m Break</button>`;
+        document.getElementById('timer-sub').textContent = 'Breathing Recovery';
+      } else {
+        presets.innerHTML = `
+          <button onclick="setDuration('long', 15)" class="px-3.5 py-1.5 rounded-full bg-flame-dark border border-amber-500/30 text-xs font-semibold">15m Deep</button>
+          <button onclick="setDuration('long', 30)" class="px-3.5 py-1.5 rounded-full bg-flame-dark border border-amber-500/30 text-xs font-semibold">30m Deep</button>`;
+        document.getElementById('timer-sub').textContent = 'Deep Hashira Rest';
+      }
+      renderClock();
+    }
+
+    function setDuration(mode, mins) {
+      app.durations[mode] = mins;
+      localStorage.setItem('rf_dur', JSON.stringify(app.durations));
+      setMode(mode);
+      toast(`Timer set to ${mins} minutes, ${young()}!`);
+    }
+
+    function setCustomDuration() {
+      openM3Modal('Custom Focus Duration', 'Enter focus minutes between 5 and 240:', String(app.durations.focus), (val) => {
+        const mins = parseInt(val || '', 10);
+        if (mins >= 5 && mins <= 240) setDuration('focus', mins);
+      });
+    }
+
+    function saveTasks() {
+      localStorage.setItem('rf_tasks', JSON.stringify(app.tasks));
+    }
+
+    function addTask(e) {
+      e.preventDefault();
+      const input = document.getElementById('task-input');
+      const title = input.value.trim();
+      if (!title) return;
+      app.tasks.unshift({ id: Date.now(), title, done: false });
+      input.value = '';
+      saveTasks();
+      renderTasks();
+    }
+
+    function toggleTask(id) {
+      const t = app.tasks.find(x => x.id === id);
+      if (!t) return;
+      t.done = !t.done;
+      app.doneTasks = Math.max(0, app.doneTasks + (t.done ? 1 : -1));
+      localStorage.setItem('rf_done', String(app.doneTasks));
+      saveTasks();
+      renderTasks();
+      updateRankUI();
+      if (t.done) toast(`Commitment fulfilled, ${young()}! +15 Pts!`);
+    }
+
+    function deleteTask(id) {
+      app.tasks = app.tasks.filter(x => x.id !== id);
+      saveTasks();
+      renderTasks();
+    }
+
+    function renderTasks() {
+      const list = document.getElementById('task-list');
+      if (!app.tasks.length) {
+        list.innerHTML = `<p class="text-xs text-amber-200/50 text-center py-4">No tasks yet. Add Kathak, Basketball, or Academics above!</p>`;
+        return;
+      }
+      list.innerHTML = app.tasks.map(t => `
+        <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-flame-dark/90 border border-amber-500/20">
+          <button onclick="toggleTask(${t.id})" class="flex items-center gap-2.5 text-left flex-1 min-w-0">
+            <span class="material-symbols-outlined text-base ${t.done ? 'text-flame-gold' : 'text-amber-200/40'}">${t.done ? 'check_circle' : 'radio_button_unchecked'}</span>
+            <span class="text-xs sm:text-sm truncate ${t.done ? 'line-through text-amber-200/45' : 'text-amber-50'}">${t.title}</span>
+          </button>
+          <button onclick="deleteTask(${t.id})" class="text-amber-200/40 hover:text-flame-primary p-1" title="Remove">
+            <span class="material-symbols-outlined text-base block">close</span>
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function logConfidenceRep() {
+      app.voices += 1;
+      localStorage.setItem('rf_voices', String(app.voices));
+      updateRankUI();
+      toast(`Magnificent voice, ${young()}! +20 Confidence Pts!`);
+    }
+
+    function renderDayPills() {
+      const wrap = document.getElementById('day-pills');
+      wrap.innerHTML = DAYS.map(d => `
+        <button onclick="selectDay('${d}')" class="px-3 py-1 rounded-full text-xs font-bold transition ${app.selectedDay === d ? 'bg-flame-primary text-white shadow' : 'bg-flame-dark text-amber-200/75 border border-amber-500/20'}">
+          ${d}${d === TODAY_DAY ? ' •' : ''}
+        </button>
+      `).join('');
+    }
+
+    function selectDay(day) {
+      app.selectedDay = day;
+      renderDayPills();
+      renderSlots();
+    }
+
+    function addSlot(e) {
+      e.preventDefault();
+      const time = document.getElementById('slot-time').value.trim();
+      const title = document.getElementById('slot-title').value.trim();
+      const mins = Math.max(5, Math.min(240, parseInt(document.getElementById('slot-mins').value, 10) || 60));
+      if (!time || !title) return;
+      app.slots.push({ id: Date.now(), day: app.selectedDay, time, title, mins });
+      localStorage.setItem('rf_slots', JSON.stringify(app.slots));
+      document.getElementById('slot-time').value = '';
+      document.getElementById('slot-title').value = '';
+      renderSlots();
+      toast(`Added "${title}" to ${app.selectedDay}!`);
+    }
+
+    function loadSlotToTimer(id) {
+      const s = app.slots.find(x => x.id === id);
+      if (!s) return;
+      app.activeBlock = s.title;
+      setDuration('focus', s.mins);
+      updateRankUI();
+      toast(`Loaded "${s.title}" (${s.mins}m) into your Pomodoro!`);
+    }
+
+    function deleteSlot(id) {
+      app.slots = app.slots.filter(x => x.id !== id);
+      localStorage.setItem('rf_slots', JSON.stringify(app.slots));
+      renderSlots();
+    }
+
+    function renderSlots() {
+      const wrap = document.getElementById('slot-list');
+      const daySlots = app.slots.filter(s => s.day === app.selectedDay);
+      if (!daySlots.length) {
+        wrap.innerHTML = `<p class="md:col-span-2 text-xs text-amber-200/50 text-center py-4">No timetable blocks scheduled for ${app.selectedDay} yet.</p>`;
+        return;
+      }
+      wrap.innerHTML = daySlots.map(s => `
+        <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl bg-flame-dark/90 border border-amber-500/20">
+          <div class="min-w-0">
+            <div class="text-[11px] font-mono text-flame-secondary">${s.time} • ${s.mins}m</div>
+            <div class="text-sm font-semibold text-amber-50 truncate">${s.title}</div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="loadSlotToTimer(${s.id})" class="px-3 py-1.5 rounded-full bg-flame-primary text-white text-xs font-bold">Load</button>
+            <button onclick="deleteSlot(${s.id})" class="p-1.5 text-amber-200/45 hover:text-flame-primary">
+              <span class="material-symbols-outlined text-base block">delete</span>
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function openVideoDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open('RengokuVaultDB', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('videos');
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function showVideoBlob(blob) {
+      const vid = document.getElementById('motivation-video');
+      const empty = document.getElementById('video-empty');
+      vid.src = URL.createObjectURL(blob);
+      vid.classList.remove('hidden');
+      empty.classList.add('hidden');
+    }
+
+    async function loadSavedVideo() {
+      try {
+        const db = await openVideoDB();
+        const tx = db.transaction('videos', 'readonly');
+        const req = tx.objectStore('videos').get('motivation');
+        req.onsuccess = () => { if (req.result) showVideoBlob(req.result); };
+      } catch (_) {}
+    }
+
+    async function saveVideoFile(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const db = await openVideoDB();
+        const tx = db.transaction('videos', 'readwrite');
+        tx.objectStore('videos').put(file, 'motivation');
+        tx.oncomplete = () => {
+          showVideoBlob(file);
+          toast('Video saved offline in your Vault!');
+        };
+      } catch (_) {
+        showVideoBlob(file);
+        toast('Video loaded for playback!');
+      }
+    }
+
+    let deferredPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      document.getElementById('pwa-install-btn').classList.remove('hidden');
+    });
+
+    async function installPWA() {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      document.getElementById('pwa-install-btn').classList.add('hidden');
+    }
+
+    function initManifest() {
+      try {
+        const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="44" fill="#140B09"/><path d="M96 24C75 56 38 70 52 108C32 102 26 134 60 152C54 170 84 176 96 176C108 176 138 170 132 152C166 134 160 102 140 108C154 70 117 56 96 24Z" fill="#E53935"/><path d="M96 52C82 78 62 88 70 116C58 112 56 134 78 146C84 156 108 156 114 146C136 134 134 112 122 116C130 88 110 78 96 52Z" fill="#FF9100"/></svg>`;
+        const iconUrl = 'data:image/svg+xml,' + encodeURIComponent(svgIcon);
+        const manifest = {
+          name: 'Rengoku Focus — Flame Breathing Study PWA',
+          short_name: 'RengokuFocus',
+          start_url: './',
+          display: 'standalone',
+          background_color: '#140B09',
+          theme_color: '#E53935',
+          icons: [{ src: iconUrl, sizes: '192x192', type: 'image/svg+xml' }]
+        };
+        const link = document.createElement('link');
+        link.rel = 'manifest';
+        link.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(manifest));
+        document.head.appendChild(link);
+      } catch (_) {}
+    }
+
+    window.onload = () => {
+      initManifest();
+      spawnEmbers();
+      syncNames();
+      renderClock();
+      renderTasks();
+      renderDayPills();
+      renderSlots();
+      updateRankUI();
+      loadSavedVideo();
+    };
+  </script>
+</body>
+</html>
